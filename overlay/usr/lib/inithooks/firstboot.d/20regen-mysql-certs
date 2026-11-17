@@ -1,4 +1,7 @@
 #!/bin/bash -ex
+# reconfigure: no
+# reconfigure-title: MariaDB Secrets
+# reconfigure-description: Regenerate MariaDB TLS certificates and keys.
 
 # regenerate mysql/mariadb SSL certificates
 
