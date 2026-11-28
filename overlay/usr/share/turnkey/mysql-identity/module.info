@@ -1,0 +1,6 @@
+name=mysql-identity
+desc=MySQL Server Identity
+longdesc=Configure the hostname or IP address clients use to verify MySQL.
+category=servers
+version=1.0
+readonly=1

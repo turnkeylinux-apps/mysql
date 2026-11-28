@@ -11,41 +11,44 @@ New remote user username
 
 As of v16.0+ the default "root-like" user is now named "remote".
 
-SSL now enabled (and required) for the "remote" user
-----------------------------------------------------
+TLS for the "remote" user
+-------------------------
 
-The SSL requirement is enabled and required for remote connections. If desired
-it can be disabled via the Confconsole plugin (Advanced >> System Settings
->> MySQL remote SSL) or the 'turnkey-mysql-ssl' commandline tool.
+By default, the ``remote`` account requires TLS for TCP connections. Other accounts
+follow their own MariaDB grants.
+To inspect this setting in Confconsole, open **Advanced > System Settings >
+MySQL remote SSL**.
+This changes the account requirement. MariaDB's server-wide TLS settings and
+other accounts' requirements continue to apply.
 
 SSL details
 -----------
 
-Self-signed certificates, signed by a custom CA cert are all generated on
-firstboot and stored in '/etc/mysql/certificates'. To connect remotely via SSL,
-you will need to download the relevant files and configure your client to use
-these, or reconfigure it to your desires. The required files are::
+First boot generates a private CA and a server certificate under
+``/etc/mysql/certificates``, which MariaDB uses by default. Copy the public CA
+certificate, ``ca.pem``, to the client over a trusted channel. If you configure
+different certificate paths, copy the CA for that server certificate instead.
+Keep ``ca.key`` and ``cert.key`` on the server:
+they are private keys. By default, the ``remote`` account requires encrypted TLS;
+it does not require the server's private key on the client.
 
-   /etc/mysql/certificates/ca.pem # The CA certifcate
-   /etc/mysql/certificates/cert.pem # The certificate file
-   /etc/mysql/certificates/cert.key # The key file
+To issue a hostname-verified certificate using the default CA, open **MySQL
+Server Identity** under **Servers** in Webmin or **Advanced > System Settings**
+in Confconsole. Issue a certificate for the DNS name or IP address clients will
+use. The action shows its expiry; to renew it, issue another certificate for the
+same address. Copy the public CA certificate to each client, then connect using
+that address::
 
-For example, to use the commandline MySQL/MariaDB client from another TurnKey
-instance, assuming that the files have been downloaded to the same local
-locations, the following lines are required in the MySQL/MariaDB client config
-('/etc/mysql/mariadb.conf.d/50-client.cnf')::
+   mariadb --ssl-ca=/path/to/ca.pem --ssl-verify-server-cert \
+       -h remote-mysql.example.com -u remote -p
 
-   ssl_ca = /etc/mysql/certificates/ca.pem
-   ssl-cert = /etc/mysql/certificates/cert.pem
-   ssl-key = /etc/mysql/certificates/cert.key
+Make the CA certificate readable to the client user. Use the actual server
+name from the certificate in place of ``remote-mysql.example.com``.
 
-Note that the user who is launching the client must have read permission for
-these files.
+For example, a successful connection opens the MariaDB monitor::
 
-Once configured, then connection should work as per usual remote MySQL/MariaDB
-connection. E.g.::
-
-   root@core ~# mysql -h remote-mysql.example.com -u remote -p
+   root@core ~# mariadb --ssl-ca=/path/to/ca.pem \
+       --ssl-verify-server-cert -h remote-mysql.example.com -u remote -p
    Enter password:
    Welcome to the MariaDB monitor.  Commands end with ; or \g.
    Your MariaDB connection id is 41

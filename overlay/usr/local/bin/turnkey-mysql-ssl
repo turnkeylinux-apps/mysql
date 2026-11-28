@@ -3,22 +3,15 @@
 [[ -z "$DEBUG" ]] || set -x
 
 REMOTE_USER=remote
-INIT=/usr/lib/inithooks/firstboot.d/20regen-mysql-certs
-CONF=/etc/mysql/mariadb.conf.d/50-server.cnf
-CERT_DIR=/etc/mysql/certificates
-
-ca_pem=$CERT_DIR/ca.pem
-ssl_pem=$CERT_DIR/cert.pem
-ssl_key=$CERT_DIR/cert.key
 
 usage() {
     cat<<EOF
 Syntax: $(basename $0) enable|disable|status|help
-Enable / Disable remote SSL MySQL connections
+Require or permit TLS for the default remote account
 
-    enable  Enable SSL for remote MySQL connections
-    disable Disable SSL for remote MySQL connections
-    status  Check status of SSL:
+    enable  Require TLS for the remote account
+    disable Remove the remote account's TLS requirement
+    status  Check the remote account's TLS requirement:
             - returns msg 'True' & exit code 0 if enabled
             - returns msg 'False' & exit code 10 if disabled
     help    Display this help and exit (exit code 1)
@@ -26,47 +19,42 @@ EOF
 exit 1
 }
 
-get_grants() {
-    _sql="SHOW GRANTS for $REMOTE_USER@'%';"
-    mysql -u root --disable-column-names -Be "$_sql" | sed "s|REQUIRE.*||I"
-}
-
-enable() {
-    # Only re-run the init if the files don't exist
-    if [[ ! -f "$ca_pem" ]] && [[ ! -f "$ssl_key" ]] \
-            && [[ ! -f "$ssl_pem" ]]; then
-        $INIT
+ssl_type() {
+    local result
+    result=$(mysql -u root --protocol=socket --skip-ssl --disable-column-names -Be \
+        "SELECT COALESCE(JSON_VALUE(Priv, '$.ssl_type'), '0') FROM mysql.global_priv WHERE User='$REMOTE_USER' AND Host='%';")
+    if [[ ! "$result" =~ ^[0-3]$ ]]; then
+        echo "Cannot determine TLS requirements for $REMOTE_USER@%." >&2
+        return 1
     fi
-
-    sed -i "\|^#ssl[- ]|s|^#||" $CONF
-
-    # If MariaDB is compiled against YaSSL (Debian default) 'ssl-cipher' needs to be disabled.
-    sed -i "\|ssl-cipher|s|^|#|" $CONF
-
-    # If MariaDB compiled against OpenSSL instead, we should explictly set ciphers & disable 'ssl'.
-    #sed -i "s|ssl-cipher.*|ssl-cipher = TLSv1.2, TLSv1.3|" $CONF
-    #sed -i "\|^ssl|s|^|#|" $CONF
-
-    sed -i "s|ssl-ca.*|ssl-ca = $ca_pem|" $CONF
-    sed -i "s|ssl-cert.*|ssl-cert = $ssl_pem|" $CONF
-    sed -i "s|ssl-key.*|ssl-key = $ssl_key|" $CONF
-
-    # Require SSL for remote user
-    grants=$(get_grants)
-
-    mysql -u root -e "$grants REQUIRE SSL;"
+    echo "$result"
 }
 
-disable() {
-    sed -i "\|^ssl[- ]|s|^|#|" $CONF
-
-    # Disable SSL requirement for remote user
-    grants=$(get_grants)
-    mysql -u root -e "$grants REQUIRE NONE;"
+change() {
+    local current requirement
+    current=$(ssl_type)
+    if [[ "$current" -gt 1 ]]; then
+        echo "$REMOTE_USER@% has client certificate constraints; manage them in MariaDB." >&2
+        return 1
+    fi
+    if [[ "$1" == enable ]]; then
+        if [[ "$(mysql -u root --protocol=socket --skip-ssl --disable-column-names -Be 'SELECT @@have_ssl;')" != YES ]]; then
+            echo "MariaDB TLS is unavailable; check its configured certificate paths first." >&2
+            return 1
+        fi
+        [[ "$current" != 1 ]] || return 0
+        requirement=SSL
+    else
+        [[ "$current" != 0 ]] || return 0
+        requirement=NONE
+    fi
+    mysql -u root --protocol=socket --skip-ssl -e "ALTER USER '$REMOTE_USER'@'%' REQUIRE $requirement;"
 }
 
 status() {
-    if grep -q "^ssl =" $CONF || grep -q "^ssl-ciper =" $CONF; then
+    local current
+    current=$(ssl_type) || return 1
+    if [[ "$current" -gt 0 ]]; then
         echo 0
     else
         echo 10
@@ -75,9 +63,9 @@ status() {
 
 case $1 in
     enable)
-        enable;;
+        change enable;;
     disable)
-        disable;;
+        change disable;;
     status)
         ret_code=$(status)
         if [[ "$ret_code" -eq 0 ]]; then
@@ -97,5 +85,3 @@ case $1 in
         fi
         usage;;
 esac
-
-systemctl restart mysql

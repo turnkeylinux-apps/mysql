@@ -10,6 +10,10 @@
         
         <link rel="stylesheet" href="css/ui.tabs.css" type="text/css" media="print, projection, screen">
         <link rel="stylesheet" href="css/base.css" type="text/css">
+        <style>
+            #container-1 { max-width: 100%; }
+            #docs pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+        </style>
 
         <script src="js/jquery-1.2.6.js" type="text/javascript"></script>
         <script src="js/ui.core.js" type="text/javascript"></script>
@@ -72,84 +76,39 @@
                     As of v16.0+ the default "root-like" user is now named
                     "<strong>remote</strong>".
 
-                    <h3>SSL now enabled (and required) for the "remote" user</h3>
+                    <h3>TLS for the "remote" user</h3>
 
-                    <p>SSL is now enabled and required for remote TCP connections to the
-                    MySQL/MariaDB server. If desired it can be disabled (and re-enabled) via the
-                    Confconsole plugin (Advanced &gt;&gt; System Settings &gt;&gt; MySQL remote
-                    SSL) and/or the 'turnkey-mysql-ssl' commandline tool.</p>
+                    <p>By default, the <code>remote</code> account requires TLS for TCP
+                    connections. Other accounts follow their own MariaDB grants.</p>
+
+                    <p>In Confconsole, open <strong>Advanced &gt; System Settings &gt;
+                    MySQL remote SSL</strong> to inspect or change this account requirement.
+                    Server-wide TLS settings and other accounts' requirements continue to apply.</p>
 
                     <h3>SSL details</h3>
 
-                    <p>Self-signed certificates, signed by a custom CA cert are all generated on
-                    firstboot and stored in '/etc/mysql/certificates'. To connect remotely via SSL,
-                    you will need to download the relevant files and configure your client to use
-                    these, or reconfigure it to your desires. The required files are:</p>
+                    <p>First boot generates a private CA and server certificate in
+                    <code>/etc/mysql/certificates</code>, which MariaDB uses by default. Copy the public
+                    CA certificate, <code>ca.pem</code>, to the client over a trusted channel. If you
+                    configure different certificate paths, copy the CA for that server certificate instead. Keep the private
+                    keys <code>ca.key</code> and <code>cert.key</code> on the server.</p>
 
-                    <pre>
-/etc/mysql/certificates/ca.pem # The CA certifcate
-/etc/mysql/certificates/cert.pem # The certificate file
-/etc/mysql/certificates/cert.key # The key file</pre>
+                    <p>To issue a hostname-verified certificate using the default CA, open
+                    <strong>MySQL Server Identity</strong> under <strong>Servers</strong> in
+                    Webmin or <strong>Advanced &gt; System Settings</strong> in Confconsole.
+                    Issue a certificate for the DNS name or IP address clients will use. The
+                    action shows its expiry; to renew it, issue another certificate for the same
+                    address. Copy the public CA certificate to each client, then connect using
+                    that address:</p>
 
-                    <p>For example, to use the commandline MySQL/MariaDB client from another
-                    TurnKey instance, assuming that the files have been downloaded to the same
-                    local locations, the following lines are required in the MySQL/MariaDB client
-                    config ('/etc/mysql/mariadb.conf.d/50-client.cnf'):</p>
+                    <pre>mariadb \
+    --ssl-ca=/path/to/ca.pem \
+    --ssl-verify-server-cert \
+    -h remote-mysql.example.com \
+    -u remote -p</pre>
 
-                    <pre>
-ssl_ca = /etc/mysql/certificates/ca.pem
-ssl-cert = /etc/mysql/certificates/cert.pem
-ssl-key = /etc/mysql/certificates/cert.key</pre>
-
-                    <p>Note that the user who is launching the client must have read permission for
-                    these files.</p>
-
-                    <p>Once configured, then connection should work as per usual remote
-                    MySQL/MariaDB connection. E.g.:</p>
-
-                    <pre>
-root@core ~# mysql -h remote-mysql.example.com -u remote -p
-Enter password:
-Welcome to the MariaDB monitor.  Commands end with ; or \g.
-Your MariaDB connection id is 41
-Server version: 10.3.22-MariaDB-0+deb10u1 Debian 10
-
-Copyright (c) 2000, 2018, Oracle, MariaDB Corporation Ab and others.
-
-Type 'help;' or '\h' for help. Type '\c' to clear the current input statement.
-
-MariaDB [(none)]></pre>
-
-                    <p>Then to demonstrate that the connection is encrypted, you can use the '\s'
-                    command. I.e.:</p>
-
-                    <pre>
-MariaDB [(none)]> \s
---------------
-mysql  Ver 15.1 Distrib 10.3.22-MariaDB, for debian-linux-gnu (x86_64) using readline 5.2
-
-Connection id:		41
-Current database:
-Current user:		remote@remote-mysql.example.com
-SSL:			Cipher in use is DHE-RSA-AES256-SHA
-Current pager:		less -X -R -F
-Using outfile:		''
-Using delimiter:	;
-Server:			MariaDB
-Server version:		10.3.22-MariaDB-0+deb10u1 Debian 10
-Protocol version:	10
-Connection:		192.168.1.74 via TCP/IP
-Server characterset:	utf8mb4
-Db     characterset:	utf8mb4
-Client characterset:	utf8mb4
-Conn.  characterset:	utf8mb4
-TCP port:		3306
-Uptime:			34 min 12 sec
-
-Threads: 7  Questions: 77  Slow queries: 0  Opens: 32  Flush tables: 1  Open tables: 26  Queries per second avg: 0.037
---------------</pre>
-
-                <p>Note the ciper noted against "SSL:"! :)</p>
+                    <p>After connecting, enter <code>\s</code> and check that the
+                    <code>SSL</code> line shows a cipher.</p>
 
                 <h3>Alternate configurations</h3>
                 There are a number of alternate configrations possible (including using "proper" CA
