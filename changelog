@@ -1,3 +1,13 @@
+turnkey-mysql-19.1 (1) turnkey; urgency=medium
+
+  * Configure a server certificate for the address used by remote clients
+    through Webmin or the configuration console.
+  * Guide remote clients to verify the server using its public CA certificate.
+  * Manage the default remote account's TLS requirement without changing other
+    accounts or the server's TLS configuration.
+
+ -- Liraz Siri <liraz@liraz.org>  Sat, 28 Nov 2026 02:51:47 +0000
+
 turnkey-mysql-19.0.3 (1) turnkey; urgency=medium
 
   * Highlights:
