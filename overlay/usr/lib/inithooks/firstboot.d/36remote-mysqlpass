@@ -1,4 +1,7 @@
 #!/bin/bash -e
+# reconfigure: yes
+# reconfigure-title: Remote Database Access
+# reconfigure-description: Change the MariaDB remote account password.
 # set mysql root password
 
 . /etc/default/inithooks
